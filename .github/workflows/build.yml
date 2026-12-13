@@ -1,0 +1,45 @@
+name: WOLTAJ APK Derle
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Projeyi zipten çıkar ve GitHub sürümüne çevir
+        run: |
+          unzip -q -o WOLTAJ.zip -d zip
+          cd zip
+          cd "$(dirname "$(find . -maxdepth 3 -type d -name ci | head -1)")"
+          cp ci/settings.gradle ci/build.gradle ci/gradle.properties .
+          cp ci/app.build.gradle app/build.gradle
+          cp ci/woltaj-release.jks app/woltaj-release.jks
+          cp ci/java/*.java app/src/main/java/com/woltaj/studios/
+          H=$(keytool -exportcert -alias woltaj -keystore app/woltaj-release.jks -storepass 'WoltajAI2026!' | sha256sum | cut -d' ' -f1)
+          sed -i "s/EXPECTED_SIG = \"\"/EXPECTED_SIG = \"$H\"/" app/src/main/java/com/woltaj/studios/MainActivity.java
+          grep -q "EXPECTED_SIG = \"$H\"" app/src/main/java/com/woltaj/studios/MainActivity.java
+          sed -i 's/ *package="com.woltaj.studios"//; /<uses-sdk/d' app/src/main/AndroidManifest.xml
+          rm -rf app/build app/src/main/obj app/src/main/jni local.properties
+          echo "PROJE=$(pwd)" >> $GITHUB_ENV
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: APK derle
+        working-directory: ${{ env.PROJE }}
+        run: gradle assembleRelease --no-daemon --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WOLTAJ-apk
+          path: ${{ env.PROJE }}/app/build/outputs/apk/release/*.apk
